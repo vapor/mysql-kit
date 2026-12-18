@@ -55,7 +55,7 @@ jobs:
           MYSQL_USER: test_username
           MYSQL_PASSWORD: test_password
           MYSQL_DATABASE: test_database
-    container: swift:6.4-resolut
+    container: swift:6.4-resolute
     strategy:
       fail-fast: false
       matrix:
