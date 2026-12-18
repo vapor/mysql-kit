@@ -16,6 +16,8 @@ public struct MySQLConfiguration: Sendable {
     private var _database: String?
     /// Underlying storage for ``tlsConfiguration``.
     private var _tlsConfiguration: TLSConfiguration?
+    /// Underlying storage for ``enforceTLS``.
+    private var _enforceTLS: Bool
     /// Underlying storage for ``_hostname``.
     private var _internal_hostname: String?
     
@@ -50,6 +52,12 @@ public struct MySQLConfiguration: Sendable {
     public var tlsConfiguration: TLSConfiguration? {
         get { self.lock.withLock { self._tlsConfiguration } }
         set { self.lock.withLock { self._tlsConfiguration = newValue } }
+    }
+
+    /// Enforcement flag for TLS.
+    public var enforceTLS: Bool {
+        get { self.lock.withLock { self._enforceTLS } }
+        set { self.lock.withLock { self._enforceTLS = newValue } }
     }
 
     /// The IANA-assigned port number for MySQL (3306).
@@ -107,9 +115,6 @@ public struct MySQLConfiguration: Sendable {
     /// connection is made, full certificate verification (both chain of trust and hostname match)
     /// is always enforced, regardless of the mode used.
     ///
-    /// > Warning: At this time of this writing, `PREFERRED` is the same as `REQUIRED`, due to
-    /// > limitations of the underlying implementation. A future version will remove this restriction.
-    ///
     /// > Note: It is possible to emulate `libmysqlclient`'s definitions for `REQUIRED` (TLS enforced, but
     /// > without certificate verification) and `VERIFY_CA` (TLS enforced with no hostname verification) by
     /// > manually specifying the TLS configuration instead of using a URL.  It is _strongly_ recommended for
@@ -126,11 +131,12 @@ public struct MySQLConfiguration: Sendable {
             return nil
         }
         
-        func decideTLSConfig(from queryItems: [URLQueryItem], defaultMode: String) -> TLSConfiguration?? {
+        func decideTLSConfig(from queryItems: [URLQueryItem], defaultMode: String) -> (TLSConfiguration??, Bool) {
             switch queryItems.last(where: { ["ssl-mode", "tls-mode", "tls", "ssl"].contains($0.name.lowercased()) })?.value ?? defaultMode {
-            case "REQUIRED", "VERIFY_CA", "VERIFY_IDENTITY", "PREFERRED": return .some(.some(.makeClientConfiguration()))
-            case "DISABLED": return .some(.none)
-            default: return .none
+            case "REQUIRED", "VERIFY_CA", "VERIFY_IDENTITY": return (.some(.some(.makeClientConfiguration())), true)
+            case "PREFERRED": return (.some(.some(.makeClientConfiguration())), false)
+            case "DISABLED": return (.some(.none), false)
+            default: return (.none, false)
             }
         }
         
@@ -139,25 +145,26 @@ public struct MySQLConfiguration: Sendable {
             guard let hostname = comp.host, !hostname.isEmpty else {
                 return nil
             }
-            guard case .some(let tlsConfig) = decideTLSConfig(from: comp.queryItems ?? [], defaultMode: "REQUIRED") else {
+            guard case (.some(let tlsConfig), let enforce) = decideTLSConfig(from: comp.queryItems ?? [], defaultMode: "PREFERRED") else {
                 return nil
             }
             self.init(
                 hostname: hostname, port: comp.port ?? Self.ianaPortNumber,
                 username: username, password: comp.password ?? "",
-                database: url.lastPathComponent.isEmpty ? nil : url.lastPathComponent, tlsConfiguration: tlsConfig
+                database: url.lastPathComponent.isEmpty ? nil : url.lastPathComponent, tlsConfiguration: tlsConfig,
+                enforceTLS: enforce
             )
         case "mysql+uds":
             guard (comp.host?.isEmpty ?? true || comp.host == "localhost"), comp.port == nil, !comp.path.isEmpty, comp.path != "/" else {
                 return nil
             }
-            guard case .some(let tlsConfig) = decideTLSConfig(from: comp.queryItems ?? [], defaultMode: "DISABLED") else {
+            guard case (.some(let tlsConfig), let enforce) = decideTLSConfig(from: comp.queryItems ?? [], defaultMode: "DISABLED") else {
                 return nil
             }
             self.init(
                 unixDomainSocketPath: comp.path,
                 username: username, password: comp.password ?? "",
-                database: comp.fragment, tlsConfiguration: tlsConfig
+                database: comp.fragment, tlsConfiguration: tlsConfig, enforceTLS: enforce
             )
         default:
             return nil
@@ -201,6 +208,26 @@ public struct MySQLConfiguration: Sendable {
         database: String? = nil,
         tlsConfiguration: TLSConfiguration?
     ) {
+        self.init(unixDomainSocketPath: unixDomainSocketPath, username: username, password: password, database: database, tlsConfiguration: tlsConfiguration, enforceTLS: false)
+    }
+    
+    /// Create a ``MySQLConfiguration`` for connecting to a server through a UNIX domain socket.
+    /// 
+    /// - Parameters:
+    ///   - unixDomainSocketPath: The path to the UNIX domain socket to connect through.
+    ///   - username: The username to use for the connection.
+    ///   - password: The password (empty string for none) to use for the connection.
+    ///   - database: The default database for the connection, if any.
+    ///   - tlsConfiguration: An optional `TLSConfiguration` specifying encryption for the connection.
+    ///   - enforceTLS: If `true` and `tlsConfiguration` is not `nil`, TLS is enforced on the connection.
+    public init(
+        unixDomainSocketPath: String,
+        username: String,
+        password: String,
+        database: String? = nil,
+        tlsConfiguration: TLSConfiguration?,
+        enforceTLS: Bool
+    ) {
         self._address = {
             try SocketAddress.init(unixDomainSocketPath: unixDomainSocketPath)
         }
@@ -209,6 +236,7 @@ public struct MySQLConfiguration: Sendable {
         self._database = database
         self._tlsConfiguration = tlsConfiguration
         self._internal_hostname = nil
+        self._enforceTLS = enforceTLS
     }
     
     /// Create a ``MySQLConfiguration`` for connecting to a server with a hostname and optional port.
@@ -228,6 +256,28 @@ public struct MySQLConfiguration: Sendable {
         database: String? = nil,
         tlsConfiguration: TLSConfiguration? = .makeClientConfiguration()
     ) {
+        self.init(hostname: hostname, port: port, username: username, password: password, database: database, tlsConfiguration: tlsConfiguration, enforceTLS: false)
+    }
+
+    /// Create a ``MySQLConfiguration`` for connecting to a server with a hostname and optional port.
+    ///
+    /// - Parameters:
+    ///   - hostname: The hostname to connect to.
+    ///   - port: A TCP port number to connect on. Defaults to the IANA-assigned MySQL port number (3306).
+    ///   - username: The username to use for the connection.
+    ///   - password: The pasword (empty string for none) to use for the connection.
+    ///   - database: The default database fr the connection, if any.
+    ///   - tlsConfiguration: An optional `TLSConfiguration` specifying encryption for the connection.
+    ///   - enforceTLS: If `true` and `tlsConfiguration` is not `nil`, TLS is enforced on the connection.
+    public init(
+        hostname: String,
+        port: Int = Self.ianaPortNumber,
+        username: String,
+        password: String,
+        database: String? = nil,
+        tlsConfiguration: TLSConfiguration? = .makeClientConfiguration(),
+        enforceTLS: Bool
+    ) {
         self._address = {
             try SocketAddress.makeAddressResolvingHost(hostname, port: port)
         }
@@ -243,5 +293,6 @@ public struct MySQLConfiguration: Sendable {
                 self._internal_hostname = hostname
             }
         }
+        self._enforceTLS = enforceTLS
     }
 }

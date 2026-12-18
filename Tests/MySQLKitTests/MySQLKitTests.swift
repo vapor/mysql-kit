@@ -136,6 +136,7 @@ final class MySQLKitTests: XCTestCase {
         XCTAssertEqual(config1?.password, "test_password")
         XCTAssertEqual(config1?.username, "test_username")
         XCTAssertNil(config1?.tlsConfiguration)
+        XCTAssertEqual(config1?.enforceTLS, false)
 
         let config2 = MySQLConfiguration(url: "mysql+tcp://test_username@test_hostname")
         XCTAssertNotNil(config2)
@@ -143,6 +144,7 @@ final class MySQLKitTests: XCTestCase {
         XCTAssertEqual(config2?.password, "")
         XCTAssertEqual(config2?.username, "test_username")
         XCTAssertNotNil(config2?.tlsConfiguration)
+        XCTAssertEqual(config2?.enforceTLS, false)
 
         let config3 = MySQLConfiguration(url: "mysql+uds://test_username:test_password@localhost/tmp/mysql.sock?ssl-mode=REQUIRED#test_database")
         XCTAssertNotNil(config3)
@@ -150,14 +152,24 @@ final class MySQLKitTests: XCTestCase {
         XCTAssertEqual(config3?.password, "test_password")
         XCTAssertEqual(config3?.username, "test_username")
         XCTAssertNotNil(config3?.tlsConfiguration)
+        XCTAssertEqual(config3?.enforceTLS, true)
 
-        let config4 = MySQLConfiguration(url: "mysql+uds://test_username@/tmp/mysql.sock")
+        let config4 = MySQLConfiguration(url: "mysql+uds://test_username:test_password@localhost/tmp/mysql.sock?ssl-mode=PREFERRED#test_database")
         XCTAssertNotNil(config4)
-        XCTAssertNil(config4?.database)
-        XCTAssertEqual(config4?.password, "")
+        XCTAssertEqual(config4?.database, "test_database")
+        XCTAssertEqual(config4?.password, "test_password")
         XCTAssertEqual(config4?.username, "test_username")
-        XCTAssertNil(config4?.tlsConfiguration)
-        
+        XCTAssertNotNil(config4?.tlsConfiguration)
+        XCTAssertEqual(config4?.enforceTLS, false)
+
+        let config5 = MySQLConfiguration(url: "mysql+uds://test_username@/tmp/mysql.sock")
+        XCTAssertNotNil(config5)
+        XCTAssertNil(config5?.database)
+        XCTAssertEqual(config5?.password, "")
+        XCTAssertEqual(config5?.username, "test_username")
+        XCTAssertNil(config5?.tlsConfiguration)
+        XCTAssertEqual(config5?.enforceTLS, false)
+
         for modestr in ["ssl-mode=DISABLED", "tls-mode=VERIFY_IDENTITY&ssl-mode=DISABLED"] {
             let config = MySQLConfiguration(url: "mysql://u@h?\(modestr)")
             XCTAssertNotNil(config)
