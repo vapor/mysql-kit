@@ -27,10 +27,10 @@ jobs:
   api-breakage:
     if: ${{ github.event_name == 'pull_request' && !(github.event.pull_request.draft || false) }}
     runs-on: ubuntu-latest
-    container: swift:noble
+    container: swift:resolute
     steps:
       - name: Checkout
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with: { 'fetch-depth': 0 }
       - name: API breaking changes
         run: |
@@ -55,21 +55,21 @@ jobs:
           MYSQL_USER: test_username
           MYSQL_PASSWORD: test_password
           MYSQL_DATABASE: test_database
-    container: swift:6.2-noble
+    container: swift:6.4-resolute
     strategy:
       fail-fast: false
       matrix:
         dbimage:
           - mysql:5.7
-          - mysql:9
-          - mariadb:11
+          - mysql:26
+          - mariadb:12
           - percona:8.0
     steps:
       - name: Check out package
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with: { path: 'mysql-kit' }
       - name: Check out dependent
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
         with:
           repository: vapor/fluent-mysql-driver
           path: fluent-mysql-driver
@@ -87,14 +87,14 @@ jobs:
         dbimage:
           - mysql:5.7
           - mysql:8.0
-          - mysql:9.6
+          - mysql:26
           - mariadb:10.4
-          - mariadb:11
+          - mariadb:12
           - percona:8.0
         runner:
-          - swift:6.0-jammy
-          - swift:6.1-noble
           - swift:6.2-noble
+          - swift:6.3-noble
+          - swift:6.4-resolute
     container: ${{ matrix.runner }}
     runs-on: ubuntu-latest
     services:
@@ -109,11 +109,11 @@ jobs:
       - name: Install curl
         run: apt-get update && apt-get install -y curl
       - name: Check out package
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
       - name: Run local tests with coverage and TSan
         run: swift test --enable-code-coverage --sanitize=thread
       - name: Submit coverage report to Codecov.io
-        uses: vapor/swift-codecov-action@v0.3
+        uses: vapor/swift-codecov-action@c93caea6600dbe3af0266a8ef6ee195c00181f04 # v0.3.7
         with:
           codecov_token: ${{ secrets.CODECOV_TOKEN }}
 
@@ -124,14 +124,14 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - macos-version: macos-15
-            xcode-version: latest-stable
           - macos-version: macos-26
+            xcode-version: latest-stable
+          - macos-version: xcode-27
             xcode-version: latest-stable
     runs-on: ${{ matrix.macos-version }}
     steps:
       - name: Select latest available Xcode
-        uses: maxim-lobanov/setup-xcode@v1
+        uses: maxim-lobanov/setup-xcode@ed7a3b1fda3918c0306d1b724322adc0b8cc0a90 # v1.7.0
         with:
           xcode-version: ${{ matrix.xcode-version }}
       - name: Install MySQL server from Homebrew
@@ -149,11 +149,11 @@ jobs:
               GRANT ALL PRIVILEGES ON test_database.* TO test_username@localhost;
           SQL
       - name: Check out code
-        uses: actions/checkout@v6
+        uses: actions/checkout@v7
       - name: Run tests with code coverage
         run: swift test --enable-code-coverage
         env: { MYSQL_HOSTNAME: '127.0.0.1' }
       - name: Submit coverage report to Codecov.io
-        uses: vapor/swift-codecov-action@v0.3
+        uses: vapor/swift-codecov-action@c93caea6600dbe3af0266a8ef6ee195c00181f04 # v0.3.7
         with:
           codecov_token: ${{ secrets.CODECOV_TOKEN }}

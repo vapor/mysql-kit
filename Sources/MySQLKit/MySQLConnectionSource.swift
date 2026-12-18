@@ -30,6 +30,7 @@ public struct MySQLConnectionSource: ConnectionPoolSource {
             database: self.configuration.database ?? self.configuration.username,
             password: self.configuration.password,
             tlsConfiguration: self.configuration.tlsConfiguration,
+            enforceTLS: self.configuration.enforceTLS,
             serverHostname: self.configuration._hostname,
             logger: logger,
             on: eventLoop
@@ -37,4 +38,4 @@ public struct MySQLConnectionSource: ConnectionPoolSource {
     }
 }
 
-extension MySQLNIO.MySQLConnection: AsyncKit.ConnectionPoolItem {}  // Fully qualifying the type names implies @retroactive
+extension MySQLNIO.MySQLConnection: @retroactive AsyncKit.ConnectionPoolItem {}
